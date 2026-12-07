@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 
 namespace PCWatch.Core
@@ -72,14 +74,58 @@ namespace PCWatch.Core
         private static DateTime Cutoff(TimeSpan? minAge) { return minAge.HasValue ? DateTime.UtcNow - minAge.Value : DateTime.MaxValue; }
         public static bool Exists(string path) { return File.Exists(path) || Directory.Exists(path); }
 
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int ScanCancellationCallback();
+
+        [DllImport("pcwatch_scan.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int scan_measure(byte[] path, UIntPtr len, long minAgeTicks, out ulong outBytes, out ulong outFiles, ScanCancellationCallback cancelCallback);
+
+        private static string ExtendedPath(string path)
+        {
+            if (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal)) return path;
+            if (path.StartsWith(@"\\", StringComparison.Ordinal)) return @"\\?\UNC\" + path.Substring(2);
+            return @"\\?\" + path;
+        }
+
+        private static bool TryRustMeasure(string root, TimeSpan? minAge, CancellationToken token, out long bytes, out int files)
+        {
+            bytes = 0;
+            files = 0;
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                byte[] raw = Encoding.UTF8.GetBytes(ExtendedPath(root));
+                long minAgeTicks = minAge.HasValue ? minAge.Value.Ticks : 0;
+                ulong size;
+                ulong count;
+                ScanCancellationCallback callback = delegate { return token.IsCancellationRequested ? 1 : 0; };
+                int status = scan_measure(raw, (UIntPtr)(uint)raw.Length, minAgeTicks, out size, out count, callback);
+                if (status == -3) token.ThrowIfCancellationRequested();
+                if (status != 0) return false;
+                bytes = size > Int64.MaxValue ? Int64.MaxValue : (long)size;
+                files = count > Int32.MaxValue ? Int32.MaxValue : (int)count;
+                return true;
+            }
+            catch (DllNotFoundException) { return false; }
+            catch (EntryPointNotFoundException) { return false; }
+            catch (BadImageFormatException) { return false; }
+        }
+
         public static void Measure(string path, TimeSpan? minAge, out long bytes, out int files, CancellationToken token)
         {
             bytes = 0; files = 0;
-            DateTime cutoff = Cutoff(minAge);
+            token.ThrowIfCancellationRequested();
             try
             {
                 string root = SafeFs.TrustedPath(path);
                 if (root == null) return;
+                string extendedRoot = ExtendedPath(root);
+                if (TryRustMeasure(extendedRoot, minAge, token, out bytes, out files)) return;
+
+                // Managed fallback keeps older installs and unsupported architectures working.
+                bytes = 0;
+                files = 0;
+                DateTime cutoff = Cutoff(minAge);
                 if (File.Exists(root))
                 {
                     FileInfo info = new FileInfo(root);

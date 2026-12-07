@@ -8,6 +8,7 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>PCWatch</RootNamespace><AssemblyName>PCWatch</AssemblyName>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion><TargetFrameworkProfile />
+    <PlatformTarget>x64</PlatformTarget><Prefer32Bit>false</Prefer32Bit>
     <LangVersion>5</LangVersion><FileAlignment>512</FileAlignment>
     <ApplicationIcon>Assets\PCWatch.ico</ApplicationIcon>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects><GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>

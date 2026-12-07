@@ -25,6 +25,22 @@ $msbuild = @(
     (Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe')
 ) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
 if (-not $msbuild) { throw 'MSBuild не найден. Установите .NET Framework 4.8 Developer Pack или Visual Studio Build Tools.' }
+$cargo = Join-Path $env:USERPROFILE '.cargo\bin\cargo.exe'
+if (-not (Test-Path -LiteralPath $cargo)) {
+    $rustup = Join-Path $tools 'rustup-init.exe'
+    if (-not (Test-Path -LiteralPath $rustup)) {
+        Invoke-WebRequest -Uri 'https://win.rustup.rs/x86_64' -OutFile $rustup -UseBasicParsing
+    }
+    & $rustup -y --profile minimal --default-toolchain stable --no-modify-path
+    if ($LASTEXITCODE -ne 0) { throw 'Установка Rust MSVC toolchain завершилась с ошибкой.' }
+}
+if (-not (Test-Path -LiteralPath $cargo)) { throw 'Rust cargo не найден после установки.' }
+$rustManifest = Join-Path $root 'native\pcwatch_scan\Cargo.toml'
+Write-Host 'Сборка x64 Rust scanner…'
+& $cargo build --release --manifest-path $rustManifest
+if ($LASTEXITCODE -ne 0) { throw 'Сборка Rust scanner завершилась с ошибкой.' }
+$rustDll = Join-Path $root 'native\pcwatch_scan\target\release\pcwatch_scan.dll'
+if (-not (Test-Path -LiteralPath $rustDll)) { throw 'pcwatch_scan.dll не найдена после сборки.' }
 Write-Host 'Восстановление пакетов…'
 $packageConfigs = @(Get-ChildItem -LiteralPath (Join-Path $root 'src'),(Join-Path $root 'tests') -Recurse -Filter 'packages.config' -File)
 foreach ($config in $packageConfigs) {
@@ -42,6 +58,16 @@ Write-Host 'Сборка Release…'
 if ($LASTEXITCODE -ne 0) { throw 'Сборка завершилась с ошибкой.' }
 & (Join-Path $root 'tools\Copy-RuntimeDependencies.ps1') -PackageRoot $runtimePackages -OutputDirectory (Join-Path $root 'src\PCWatch\bin\Release')
 & (Join-Path $root 'tools\Copy-RuntimeDependencies.ps1') -PackageRoot $runtimePackages -OutputDirectory (Join-Path $root 'tests\PCWatch.EtwSmoke\bin\Release')
+$scannerOutputs = @(
+    (Join-Path $root 'src\PCWatch\bin\Release'),
+    (Join-Path $root 'tests\PCWatch.Core.Tests\bin\Release'),
+    (Join-Path $root 'tests\PCWatch.CollectorSmoke\bin\Release'),
+    (Join-Path $root 'tests\PCWatch.EtwSmoke\bin\Release')
+)
+foreach ($output in $scannerOutputs) {
+    New-Item -ItemType Directory -Force -Path $output | Out-Null
+    Copy-Item -LiteralPath $rustDll -Destination (Join-Path $output 'pcwatch_scan.dll') -Force
+}
 if (-not $SkipTests) {
     & (Join-Path $root 'tests\PCWatch.Core.Tests\bin\Release\PCWatch.Core.Tests.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Провалены тесты ядра.' }
@@ -57,6 +83,7 @@ if (-not $NoPackage) {
     $bin = Join-Path $root 'src\PCWatch\bin\Release'
     Copy-Item -Path (Join-Path $bin '*.exe'),(Join-Path $bin '*.dll'),(Join-Path $bin '*.config') -Destination $portable -Force -ErrorAction SilentlyContinue
     Copy-Item -LiteralPath (Join-Path $bin 'PCWatch.exe') -Destination $portable -Force
+    Copy-Item -LiteralPath (Join-Path $bin 'pcwatch_scan.dll') -Destination $portable -Force
     if (Test-Path -LiteralPath (Join-Path $bin 'PCWatch.exe.config')) { Copy-Item -LiteralPath (Join-Path $bin 'PCWatch.exe.config') -Destination $portable -Force }
     Copy-Item -LiteralPath (Join-Path $root 'src\PCWatch\Assets\PCWatch.png') -Destination $portable -Force
     Copy-Item -LiteralPath (Join-Path $root 'THIRD-PARTY-NOTICES.txt') -Destination $portable -Force

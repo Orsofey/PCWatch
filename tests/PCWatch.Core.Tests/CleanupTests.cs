@@ -13,6 +13,7 @@ namespace PCWatch.Core.Tests
         {
             _failures = 0;
             TestMeasureAgeFilter();
+            TestMeasureLongPath();
             TestDeleteOnlyOld();
             TestProtectedRoot();
             TestInUseSkipped();
@@ -55,6 +56,33 @@ namespace PCWatch.Core.Tests
                 Check("Очистка: Measure учитывает только старые файлы", bytes == 9 && files == 1);
             }
             finally { Directory.Delete(root, true); }
+        }
+
+        private static void TestMeasureLongPath()
+        {
+            string root = Root("long-path");
+            string current = root;
+            try
+            {
+                string segment = new string('d', 35);
+                while (current.Length < 285)
+                {
+                    string next = Path.Combine(current, segment);
+                    Directory.CreateDirectory(@"\\?\" + next);
+                    current = next;
+                }
+                string file = Path.Combine(current, "cache.bin");
+                Old(@"\\?\" + file);
+                long bytes;
+                int files;
+                FileOps.Measure(root, TimeSpan.FromDays(1), out bytes, out files, CancellationToken.None);
+                Check("Очистка: длинные пути учитываются", bytes == 9 && files == 1);
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); }
+                catch { }
+            }
         }
 
         private static void TestDeleteOnlyOld()

@@ -58,6 +58,9 @@ namespace PCWatch.Core
         private static string LongPath(string path)
         {
             string full = Path.GetFullPath(path);
+            bool extendedInput = path.StartsWith(@"\\?\", StringComparison.Ordinal);
+            if (extendedInput && full.StartsWith(@"\\?\", StringComparison.Ordinal)) full = full.Substring(4);
+            if (full.Length >= 240) return full;
             StringBuilder builder = new StringBuilder(1024);
             uint length = GetLongPathNameW(@"\\?\" + full, builder, (uint)builder.Capacity);
             if (length == 0 || length > builder.Capacity) return null;
