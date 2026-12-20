@@ -32,9 +32,7 @@
     <SolidColorBrush x:Key="GreenBrush" Color="{StaticResource GreenColor}"/>
     <SolidColorBrush x:Key="AmberBrush" Color="{StaticResource AmberColor}"/>
     <SolidColorBrush x:Key="RedBrush" Color="{StaticResource RedColor}"/>
-    <LinearGradientBrush x:Key="AccentGradient" StartPoint="0,0" EndPoint="1,1">
-        <GradientStop Color="#648FFF" Offset="0"/><GradientStop Color="#8E74F5" Offset="1"/>
-    </LinearGradientBrush>
+    <SolidColorBrush x:Key="AccentGradient" Color="#355CC4"/>
     <LinearGradientBrush x:Key="CyanGradient" StartPoint="0,0" EndPoint="1,0">
         <GradientStop Color="#36BFCB" Offset="0"/><GradientStop Color="#4DDBA0" Offset="1"/>
     </LinearGradientBrush>
